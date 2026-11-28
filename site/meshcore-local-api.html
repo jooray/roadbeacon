@@ -108,26 +108,29 @@ footer{margin:3rem 0 2rem;padding-top:1rem;border-top:1px solid var(--line);colo
   <p>Reports go out as MeshCore channel data, not as chat text, so chat clients that don't know the format never display them. MeshCore keeps a registry of data types, and Road Events now has its own: <code>0x0150</code> (<a href="https://github.com/meshcore-dev/MeshCore/pull/3750">MeshCore#3750</a>). The first test builds used the development value <code>0xFF52</code>, which the current builds no longer send or accept, so update all your apps together.</p>
   <p>A report is 117 to 163 bytes and a vote is 134, so each fits in one LoRa packet and nothing gets split up. Sends wait for a quiet radio like chat messages do, and the bridges between radio and relays have hourly limits.</p>
   <p>The API started as a proposal to MeshCore Open (<a href="https://github.com/zjs81/meshcore-open/issues/616">#616</a>). It now has its own specification, test vectors and client libraries in the <a href="https://github.com/jooray/meshcore-local-api">MeshCore Local API</a> repository, and <code>meshcored</code> serves it as well as MeshCore Open. The radio side of road events is described in <a href="https://github.com/jooray/roadbeacon/blob/main/docs/meshcore.md">docs/meshcore.md</a>.</p>
+  <p>The pull request that adds the API to MeshCore Open is <a href="https://github.com/zjs81/meshcore-open/pull/628">zjs81/meshcore-open#628</a>. Until it is merged, you can use <a href="https://zapstore.dev/apps/today.cypherpunk.meshcorehub">MeshCore Hub</a>: MeshCore Open with that pull request applied, packaged as its own app. It is only a small change on top of MeshCore Open. Once the pull request is merged, the official MeshCore Open will do the same.</p>
 </section>
 
 <section aria-labelledby="test">
   <h2 id="test">How to test it</h2>
   <p>You need an Android phone and a MeshCore companion node with firmware 1.15 or newer. Two phones with two nodes are much better, because the main thing to test is a report going from one radio to the other.</p>
   <div class="btns">
-    <a class="btn" href="https://github.com/jooray/meshcore-open/releases/tag/localapi-test-10">MeshCore Open and Roadstr test builds</a>
+    <a class="btn" href="https://zapstore.dev/apps/today.cypherpunk.meshcorehub">MeshCore Hub on Zapstore</a>
     <a class="btn alt" href="https://zapstore.dev/apps/app.roadbeacon">Roadbeacon on Zapstore</a>
+    <a class="btn alt" href="https://github.com/jooray/meshcore-open/releases/tag/localapi-test-11">Roadstr test build</a>
   </div>
   <div class="card">
-    <p><strong>Before you install:</strong> the MeshCore Open test build replaces the official app and can't be installed over it. Uninstalling the official app deletes its contacts, channels and chat history, so write down your channels first. The Roadstr test build installs next to the regular Roadstr. Roadbeacon is a normal release, 0.6.0 or newer, from <a href="https://zapstore.dev/apps/app.roadbeacon">Zapstore</a> or <a href="https://github.com/jooray/roadbeacon/releases/latest">GitHub</a>. It needs MeshCore Open test build 10 or newer: older test builds speak an earlier version of the API and can't pair with it.</p>
+    <p><strong>Before you install:</strong> MeshCore Hub is MeshCore Open plus the local API, a small change on top of it. It has its own name and icon and installs next to the official MeshCore Open, so you don't have to uninstall anything. It keeps its own data, separate from the official app. Your node takes one Bluetooth connection at a time, so keep only one of the two apps connected to it. Get Hub from <a href="https://zapstore.dev/apps/today.cypherpunk.meshcorehub">Zapstore</a>, which keeps it updated, or from <a href="https://github.com/jooray/meshcore-open/releases/latest">GitHub</a>. It is signed with the same key as Roadbeacon and Roadstr.</p>
+    <p>Roadbeacon is a normal release, 0.6.0 or newer, from <a href="https://zapstore.dev/apps/app.roadbeacon">Zapstore</a> or <a href="https://github.com/jooray/roadbeacon/releases/latest">GitHub</a>. Roadstr needs its road-test build for now. It installs next to the regular Roadstr.</p>
   </div>
   <ol class="steps">
-    <li>Install the MeshCore Open test build and connect it to your node. The local API is already on in this build.</li>
+    <li>Install MeshCore Hub and connect it to your node. If the official MeshCore Open is connected to the node, disconnect it first. The local API is already on in Hub.</li>
     <li>Install one road app and set it up.
       <ul>
-        <li>Roadstr: in <em>Settings → MeshCore</em>, turn on <em>Use the radio through MeshCore Open</em>, then <em>Receive</em> and <em>Send</em>. Tap <em>Allow in MeshCore Open</em> and confirm there.</li>
-        <li>Roadbeacon: in <em>Settings → MeshCore</em>, turn on <em>Use MeshCore radio</em> and allow it in MeshCore Open. Then turn on sending, and showing reports heard on the radio.</li>
+        <li>Roadstr: in <em>Settings → MeshCore</em>, turn on <em>Use the radio through MeshCore Open</em>, then <em>Receive</em> and <em>Send</em>. Then switch to MeshCore Hub and allow Roadstr there. The <em>Allow in MeshCore Open</em> button in the test build only looks for the official app.</li>
+        <li>Roadbeacon: in <em>Settings → MeshCore</em>, turn on <em>Use MeshCore radio</em> and allow it in MeshCore Hub. Then turn on sending, and showing reports heard on the radio.</li>
       </ul>
-      If your node has no <code>#roadstr</code> channel, MeshCore Open asks whether to add it.</li>
+      If your node has no <code>#roadstr</code> channel, MeshCore Hub asks whether to add it.</li>
     <li>Turn internet off and report something on one phone, with a short comment. It should appear on the other phone, heard from the radio. Try it in both directions, and if you can, with Roadstr on one phone and Roadbeacon on the other. Try a vote too, and check that chat still works.</li>
     <li>Turn the node off and on again. The road app should notice and recover by itself.</li>
   </ol>
@@ -135,7 +138,7 @@ footer{margin:3rem 0 2rem;padding-top:1rem;border-top:1px solid var(--line);colo
     <figure><picture><source srcset="img/meshcore/roadstr-meshcore-settings.webp" type="image/webp"><img src="img/meshcore/roadstr-meshcore-settings.png" width="720" height="1373" alt="Roadstr settings, MeshCore section: Use the radio through MeshCore Open is on, the key MeshCore Open should show, status Connected and ready, Receive and Send switched on, both bridges off." loading="lazy"></picture><figcaption>Roadstr's MeshCore settings once it's connected and ready.</figcaption></figure>
     <figure><picture><source srcset="img/meshcore/roadstr-map.webp" type="image/webp"><img src="img/meshcore/roadstr-map.jpg" width="719" height="1133" alt="Roadstr map of the old town of Košice around Hlavná street." loading="lazy"></picture><figcaption>Roadstr's map. Reports heard on the radio appear here like any other.</figcaption></figure>
   </div>
-  <p>The full checklist, and what has already been tested, are in the <a href="https://github.com/jooray/meshcore-open/releases/tag/localapi-test-10">release notes</a>. A report going from one radio to another hasn't been confirmed yet. If you try it, tell us how it went: open an issue for <a href="https://github.com/jooray/roadbeacon/issues">Roadbeacon</a>, <a href="https://github.com/jooray/meshcore-open/issues">MeshCore Open's local API</a> or <a href="https://github.com/roadstrapp/roadstr-app/issues">Roadstr</a>, or write on Nostr.</p>
+  <p>The full checklist, and what has already been tested, are in the <a href="https://github.com/jooray/meshcore-open/releases/tag/localapi-test-11">test build release notes</a>. A report going from one radio to another hasn't been confirmed yet. If you try it, tell us how it went: open an issue for <a href="https://github.com/jooray/roadbeacon/issues">Roadbeacon</a>, <a href="https://github.com/jooray/meshcore-open/issues">MeshCore Hub</a> or <a href="https://github.com/roadstrapp/roadstr-app/issues">Roadstr</a>, or write on Nostr.</p>
 </section>
 </main>
 <footer><div class="wrap">

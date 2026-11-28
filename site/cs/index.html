@@ -75,7 +75,7 @@ footer{margin:3rem 0 2rem;padding-top:1rem;border-top:1px solid var(--line);colo
   <h2 id="how">Jak to funguje</h2>
   <ol class="steps">
     <li>Řidič vybere kategorii (policie, nehoda, uzavírka, stavební práce, nebezpečí a další). Aplikace sestaví událost Nostr s polohou, geohashem a časem vypršení a podepíše ji klíčem řidiče. Klíč může být trvalá identita, nebo dočasný klíč.</li>
-    <li>Aplikace podepsanou událost zveřejní na relé Nostr. Může putovat i jako kompaktní binární zpráva přes sítě MeshCore LoRa (experimentálně, přes build MeshCore Open s lokálním API: <a href="meshcore-local-api.html">jak to funguje a jak to otestovat</a>).</li>
+    <li>Aplikace podepsanou událost zveřejní na relé Nostr. Může putovat i jako kompaktní binární zpráva přes sítě MeshCore LoRa (experimentálně, přes MeshCore Hub, což je MeshCore Open s lokálním API: <a href="meshcore-local-api.html">jak to funguje a jak to otestovat</a>).</li>
     <li>Ostatní řidiči se ptají relé podle geohashe a vidí hlášení jako značky na mapě. Mohou potvrdit, že problém „stále trvá“, nebo že „už tam není“. Platnost hlášení závisí na typu: u kolon například 1 hodina, u rychlostních radarů 30 dní.</li>
   </ol>
   <figure>
