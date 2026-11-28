@@ -1,8 +1,9 @@
 # MeshCore transport — how road events travel over LoRa
 
 Status: implemented in Roadbeacon and Roadstr (test builds). The radio is reached through the
-[MeshCore Local API](https://github.com/jooray/meshcore-local-api), protocol 1, served by MeshCore
-Open (test build `localapi-test-10` or later) or `meshcored`.
+[MeshCore Local API](https://github.com/jooray/meshcore-local-api), protocol 1, served by
+[MeshCore Hub](https://zapstore.dev/apps/today.cypherpunk.meshcorehub) (MeshCore Open with the local API, a small change on top of it), MeshCore Open
+test build `localapi-test-10` or later, or `meshcored`.
 Not yet validated on a physical radio. This document is the operational half of the format; the
 bytes are specified in [`nips/road-events.md`](../nips/road-events.md).
 
@@ -106,8 +107,11 @@ The protocol is defined in the [MeshCore Local API](https://github.com/jooray/me
 repository (`SPEC.md`, protocol 1, with test vectors). Roadbeacon uses its Kotlin client library
 (`com.github.jooray:meshcore-local-api`, package `io.github.jooray.meshcore.localapi`); the app only
 adapts it (`LocalApiTransport`): the pairing key stays in the same setting, the replay cursor is the
-library's `CursorStore`. A host is needed: MeshCore Open from test build `localapi-test-10` on
-(<https://github.com/jooray/meshcore-open/releases>), or `meshcored`. Older MeshCore Open test
+library's `CursorStore`. A host is needed: [MeshCore Hub](https://zapstore.dev/apps/today.cypherpunk.meshcorehub) (MeshCore Open with
+[zjs81/meshcore-open#628](https://github.com/zjs81/meshcore-open/pull/628) applied, package
+`today.cypherpunk.meshcorehub`, installs next to the official app; once that pull request is merged
+the official MeshCore Open does the same), MeshCore Open from test build `localapi-test-10` on, or
+`meshcored`. Older MeshCore Open test
 builds speak an earlier draft and do not pair.
 
 The API is opt-in, loopback-only (`ws://127.0.0.1:8787/api/v1`; Roadbeacon refuses any other host)

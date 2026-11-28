@@ -208,7 +208,8 @@ ready; the transport is still the largest piece and needs hardware.
    registry (`docs/number_allocations.md`); both apps send and receive only `0x0150`. The
    development value `0xFF52` of the first test builds is retired. Apps that share a radio through
    a host app on the phone use the [MeshCore Local API](https://github.com/jooray/meshcore-local-api)
-   (protocol 1; MeshCore Open test build `localapi-test-10` or later, or `meshcored`).
+   (protocol 1; [MeshCore Hub](https://zapstore.dev/apps/today.cypherpunk.meshcorehub), which is MeshCore Open with the local API,
+   a small change on top of it; MeshCore Open test build `localapi-test-10` or later; or `meshcored`).
 7. **Corrections.** Kinds 1317/1318 remain theirs; we do not implement them yet. They should be
    documented in the NIP when we do.
 
