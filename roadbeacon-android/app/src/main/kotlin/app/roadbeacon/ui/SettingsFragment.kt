@@ -21,7 +21,8 @@ import kotlinx.coroutines.launch
 class SettingsFragment : PreferenceFragmentCompat() {
 
     private companion object {
-        const val MESHCORE_OPEN_PACKAGE = "com.meshcore.meshcore_open"
+        /** Local API hosts, tried in this order: MeshCore Hub, then the official MeshCore Open. */
+        val MESHCORE_APP_PACKAGES = listOf("today.cypherpunk.meshcorehub", "com.meshcore.meshcore_open")
         val REGION_SHAPE = Regex("^[a-z0-9-]{1,30}$")
     }
 
@@ -215,15 +216,17 @@ class SettingsFragment : PreferenceFragmentCompat() {
         }
 
         val openMeshCore = Preference(context).apply {
-            title = "Open MeshCore Open"
+            title = "Open MeshCore Hub or MeshCore Open"
             summary = "Pair this app, connect the radio or add #roadstr there"
             setOnPreferenceClickListener {
-                val launch = requireContext().packageManager
-                    .getLaunchIntentForPackage(MESHCORE_OPEN_PACKAGE)
+                val packageManager = requireContext().packageManager
+                val launch = MESHCORE_APP_PACKAGES.firstNotNullOfOrNull {
+                    packageManager.getLaunchIntentForPackage(it)
+                }
                 if (launch == null) {
                     android.widget.Toast.makeText(
                         requireContext(),
-                        "MeshCore Open is not installed",
+                        "Neither MeshCore Hub nor MeshCore Open is installed",
                         android.widget.Toast.LENGTH_SHORT
                     ).show()
                 } else {
