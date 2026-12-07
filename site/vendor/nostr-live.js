@@ -1,4 +1,4 @@
-/*! nostr-live 1.0.1
+/*! nostr-live 1.1.0
    Live Nostr posts for any website. One file, no build step, no dependencies.
 
      <div data-nostr-live data-nprofile="nprofile1..."></div>
@@ -24,7 +24,7 @@
 (() => {
   'use strict';
 
-  const VERSION = '1.0.1';
+  const VERSION = '1.1.0';
   const root = typeof window !== 'undefined' ? window : globalThis;
   // a nonce on our own <script> is reused for the injected <style> (strict CSP)
   const ownScript = typeof document !== 'undefined' ? document.currentScript : null;
@@ -62,12 +62,14 @@
 
   const JUMP = 'https://njump.me/';
   const REL = 'noopener noreferrer nofollow';
-  const KINDS_SHOWN = [1, 30023];
+  const KINDS_SHOWN = [1, 6, 16, 30023];   // 6 and 16 are NIP-18 reposts (boosts)
+  const ORIGINAL_KINDS = [1, 30023];       // what a repost may point at
 
   /* Built-in strings. {name} is the only placeholder. Missing keys in another
      language fall back to English, so a partial `strings` override is fine. */
   const STRINGS = {
     en: {
+      boostedBy: 'Boosted by {name}',
       region: 'Nostr posts from {name}', loading: 'Loading posts…', loaded: 'Posts loaded',
       empty: 'No posts yet.', error: 'The relays did not answer.', retry: 'Try again',
       unsupported: 'This browser cannot verify Nostr posts.',
@@ -80,6 +82,7 @@
       prev: 'Previous post', next: 'Next post'
     },
     sk: {
+      boostedBy: 'Zdieľa {name}',
       region: 'Príspevky na Nostri: {name}', loading: 'Načítavam príspevky…', loaded: 'Príspevky načítané',
       empty: 'Zatiaľ žiadne príspevky.', error: 'Relaye neodpovedali.', retry: 'Skúsiť znova',
       unsupported: 'Tento prehliadač nevie overiť príspevky z Nostru.',
@@ -92,6 +95,7 @@
       prev: 'Predchádzajúci príspevok', next: 'Ďalší príspevok'
     },
     cs: {
+      boostedBy: 'Sdílí {name}',
       region: 'Příspěvky na Nostru: {name}', loading: 'Načítám příspěvky…', loaded: 'Příspěvky načteny',
       empty: 'Zatím žádné příspěvky.', error: 'Relaye neodpověděly.', retry: 'Zkusit znovu',
       unsupported: 'Tento prohlížeč neumí ověřit příspěvky z Nostru.',
@@ -104,6 +108,7 @@
       prev: 'Předchozí příspěvek', next: 'Další příspěvek'
     },
     de: {
+      boostedBy: 'Geteilt von {name}',
       region: 'Nostr-Beiträge von {name}', loading: 'Beiträge werden geladen…', loaded: 'Beiträge geladen',
       empty: 'Noch keine Beiträge.', error: 'Die Relays haben nicht geantwortet.', retry: 'Erneut versuchen',
       unsupported: 'Dieser Browser kann Nostr-Beiträge nicht prüfen.',
@@ -116,6 +121,7 @@
       prev: 'Vorheriger Beitrag', next: 'Nächster Beitrag'
     },
     es: {
+      boostedBy: 'Compartido por {name}',
       region: 'Publicaciones de {name} en Nostr', loading: 'Cargando publicaciones…', loaded: 'Publicaciones cargadas',
       empty: 'Aún no hay publicaciones.', error: 'Los relays no respondieron.', retry: 'Reintentar',
       unsupported: 'Este navegador no puede verificar las publicaciones de Nostr.',
@@ -418,6 +424,24 @@
     return tag ? tag[1] : '';
   };
 
+  /* NIP-18 reposts: kind 6 (of a kind 1 note) and kind 16 (generic). The target
+     is the last e tag. */
+  const isRepost = ev => ev.kind === 6 || ev.kind === 16;
+  const repostTarget = ev => {
+    for (let i = ev.tags.length - 1; i >= 0; i--) {
+      const tag = ev.tags[i];
+      if (tag[0] === 'e' && isHex(tag[1], 64)) return tag[1];
+    }
+    return '';
+  };
+  const repostHint = ev => {
+    const id = repostTarget(ev);
+    const tag = ev.tags.find(x => x[0] === 'e' && x[1] === id);
+    return (tag && tag[2] && cleanRelay(tag[2])) || '';
+  };
+  /* the key two events share when they are the same note or article */
+  const noteKey = ev => (ev.kind === 30023 ? `a:${ev.pubkey}:${tagValue(ev, 'd')}` : ev.id);
+
   /* ----------------------------------------------------------- relays -- */
 
   const cleanRelay = url => {
@@ -677,25 +701,68 @@
   /* From the raw events, the newest `limit` that really verify. Signatures are
      checked lazily, newest first, so a long feed costs only what is shown.
      Replies are skipped unless the account has nothing else. */
-  async function selectEvents(events, pubkey, o) {
+  async function selectEvents(events, pubkey, o, resolve) {
     const posts = events
       .filter(ev => wellFormed(ev) && ev.pubkey === pubkey && o.kinds.includes(ev.kind))
       .sort(newest);
     const memo = new Map();
     const take = async list => {
-      const out = [], seen = new Set();
+      const out = [], keys = new Map();
       for (const ev of list) {
         if (out.length >= o.limit) break;
-        const key = ev.kind === 30023 ? `a:${tagValue(ev, 'd')}` : ev.id;
-        if (seen.has(key)) continue;
-        if (!memo.has(ev)) memo.set(ev, await verifyEvent(ev));
-        if (memo.get(ev)) { seen.add(key); out.push(ev); }
+        let key;
+        if (isRepost(ev)) {
+          // a boost counts only when its original is in hand and verifies
+          if (!memo.has(ev)) memo.set(ev, (await verifyEvent(ev)) && (await resolve(ev)));
+          const orig = memo.get(ev);
+          if (!orig) continue;
+          key = noteKey(orig);
+        } else {
+          key = noteKey(ev);
+        }
+        if (keys.has(key)) {
+          // the account posted and boosted the same note: show the note itself
+          const at = keys.get(key);
+          if (isRepost(out[at]) && !isRepost(ev) && (memo.get(ev) ?? (memo.set(ev, await verifyEvent(ev)), memo.get(ev)))) out[at] = ev;
+          continue;
+        }
+        if (!isRepost(ev)) {
+          if (!memo.has(ev)) memo.set(ev, await verifyEvent(ev));
+          if (!memo.get(ev)) continue;
+        }
+        keys.set(key, out.length);
+        out.push(ev);
       }
       return out;
     };
     let items = await take(o.skipReplies ? posts.filter(ev => !isReply(ev)) : posts);
     if (!items.length && o.skipReplies) items = await take(posts); // an account that only replies
     return items;
+  }
+
+  /* The original behind a boost: the event embedded in its content when that
+     is the right event and verifies, else the one fetched by id. `fetched` maps
+     id to event. Returns null (never throws) when there is none. */
+  function makeResolver(fetched) {
+    const done = new Map();
+    return ev => {
+      if (done.has(ev)) return done.get(ev);
+      const job = (async () => {
+        const id = repostTarget(ev);
+        if (!id) return null;
+        let cand = null;
+        if (ev.content) {
+          try { cand = JSON.parse(ev.content); } catch (e) { cand = null; }
+        }
+        if (!(cand && typeof cand === 'object' && cand.id === id && ORIGINAL_KINDS.includes(cand.kind) && await verifyEvent(cand))) {
+          cand = fetched.get(id) || null;
+          if (!(cand && cand.id === id && ORIGINAL_KINDS.includes(cand.kind) && await verifyEvent(cand))) return null;
+        }
+        return cand;
+      })();
+      done.set(ev, job);
+      return job;
+    };
   }
 
   async function newestProfile(events, pubkey) {
@@ -715,9 +782,39 @@
         { kinds: [0], authors: [pubkey], limit: 3 },
         { kinds: o.kinds, authors: [pubkey], limit: Math.min(100, Math.max(30, o.limit * 6)) }
       ], { headStart: CFG.headStart, enough: evs => evs.some(ev => ev.kind !== 0) });
+      // boosts whose content does not carry a usable original are fetched by id,
+      // from the configured relays plus the relay hints of the e tags
+      const fetched = new Map();
+      const resolve = makeResolver(fetched);
+      const reposts = res.events
+        .filter(ev => wellFormed(ev) && ev.pubkey === pubkey && isRepost(ev) && o.kinds.includes(ev.kind))
+        .sort(newest).slice(0, Math.min(30, o.limit * 3));
+      const need = new Map(), hints = new Set();
+      for (const ev of reposts) {
+        const id = repostTarget(ev);
+        if (!id) continue;
+        let embedded = null;
+        try { embedded = JSON.parse(ev.content); } catch (e) { /* no embedded copy */ }
+        if (embedded && embedded.id === id) continue;
+        need.set(id, true);
+        const hint = repostHint(ev);
+        if (hint && !o.relays.includes(hint) && hints.size < 3) hints.add(hint);
+      }
+      if (need.size) {
+        const more = await query([...o.relays, ...hints], [{ ids: [...need.keys()] }]);
+        for (const ev of more.events) if (wellFormed(ev) && need.has(ev.id)) fetched.set(ev.id, ev);
+      }
+      const items = await selectEvents(res.events, pubkey, o, resolve);
+      const refs = {};
+      for (const ev of items) {
+        if (!isRepost(ev)) continue;
+        const orig = await resolve(ev);
+        if (orig) refs[repostTarget(ev)] = orig;
+      }
       return {
         profile: await newestProfile(res.events, pubkey),
-        items: await selectEvents(res.events, pubkey, o),
+        items,
+        refs,
         answered: res.answered,
         total: res.total
       };
@@ -731,7 +828,14 @@
   /* what the shown notes point at, so round two can be one query */
   function collectRefs(items, extras, wantQuotes) {
     const pubkeys = new Set(), refs = new Map();
-    for (const ev of items) {
+    const authors = [];
+    for (const item of items) {
+      let ev = item;
+      if (isRepost(item)) {
+        ev = extras.refs[repostTarget(item)];
+        if (!ev) continue;
+        authors.push(ev.pubkey);
+      }
       if (ev.kind !== 1) continue;
       for (const m of ev.content.slice(0, CFG.hardCap).matchAll(REF_SCAN)) {
         const ref = decodeRef(m[0]);
@@ -741,8 +845,9 @@
       }
     }
     for (const key of Object.keys(extras.refs)) refs.delete(key);
-    for (const pk of Object.keys(extras.profiles)) pubkeys.delete(pk);
-    return { pubkeys: [...pubkeys].slice(0, CFG.maxMentions), refs: [...refs.values()].slice(0, CFG.maxRefs) };
+    // the people behind boosted notes come first, so the mention cap never drops them
+    const ordered = [...new Set([...authors, ...pubkeys])].filter(pk => !extras.profiles[pk]);
+    return { pubkeys: ordered.slice(0, CFG.maxMentions + 10), refs: [...refs.values()].slice(0, CFG.maxRefs) };
   }
 
   /* Round two: profiles of people mentioned and the notes/articles quoted.
@@ -1008,6 +1113,14 @@
 .nl__time:hover{text-decoration:underline;text-underline-offset:.2em}
 .nl__kind{display:inline-block;margin:0;padding:.05em .55em;border:1px solid var(--_border);border-radius:99px;font-size:.88em;letter-spacing:.04em;text-transform:uppercase}
 .nl__body{min-width:0;margin:0;padding:0}
+.nl__boostbox{display:flex;flex-direction:column;gap:.3em;margin:0 0 .5em;padding:0}
+.nl__boost{display:flex;align-items:center;gap:.4em;margin:0;padding:0;font-size:.82em;color:var(--_muted)}
+.nl__boosticon{font-weight:700}
+.nl__author{display:inline-flex;align-items:center;gap:.5em;max-width:100%;margin:0;padding:0;color:inherit;text-decoration:none;font-weight:600}
+.nl__author:hover{text-decoration:underline;text-underline-offset:.2em}
+.nl__author:focus-visible{outline:2px solid var(--_accent);outline-offset:2px}
+.nl__authorname{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.nl__avatar--sm{--_av:1.8em}
 .nl__text{margin:0;padding:0;white-space:pre-wrap}
 .nl__link,.nl__mention,.nl__tag{color:var(--_link);text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:.18em}
 .nl__link:hover,.nl__mention:hover,.nl__tag:hover{text-decoration-thickness:2px}
@@ -1314,6 +1427,7 @@
     const mentionSpots = [];   // { a, pubkey }
     const quoteSpots = [];     // { card, ref }
     const teaserSpots = [];    // { node, ev }
+    const boostSpots = [];     // { name, avatar, pk }
     const featureItems = [];   // article items that may span two card columns
     let destroyed = false, runId = 0, observer = null, tickTimer = 0, tickIndex = 0, signature = '';
     const cleanups = [];
@@ -1384,6 +1498,26 @@
     };
 
     /* ----- header ----- */
+    function avatarNode(p, name, extra) {
+      const avatar = el('span', 'nl__avatar' + extra);
+      avatar.appendChild(el('span', 'nl__letter', ([...name][0] || '·').toUpperCase()));
+      const pic = p && p.picture && safeUrl(p.picture);
+      if (pic && pic.protocol === 'https:') {
+        const img = document.createElement('img');
+        img.className = 'nl__avatarimg';
+        img.alt = '';
+        img.width = 96;
+        img.height = 96;
+        img.loading = 'lazy';
+        img.decoding = 'async';
+        img.referrerPolicy = 'no-referrer';
+        img.addEventListener('error', () => img.remove());
+        img.src = pic.href;
+        avatar.appendChild(img);
+      }
+      return avatar;
+    }
+
     function drawHead() {
       const slim = o.layout === 'compact' || o.layout === 'ticker';
       head.classList.toggle('nl__head--slim', slim);
@@ -1400,23 +1534,7 @@
         return;
       }
       const name = (p && p.name) || shortNpub(o.pubkey);
-      const avatar = el('span', 'nl__avatar');
-      avatar.appendChild(el('span', 'nl__letter', ([...name][0] || '·').toUpperCase()));
-      const pic = p && p.picture && safeUrl(p.picture);
-      if (pic && pic.protocol === 'https:') {
-        const img = document.createElement('img');
-        img.className = 'nl__avatarimg';
-        img.alt = '';
-        img.width = 96;
-        img.height = 96;
-        img.loading = 'lazy';
-        img.decoding = 'async';
-        img.referrerPolicy = 'no-referrer';
-        img.addEventListener('error', () => img.remove());
-        img.src = pic.href;
-        avatar.appendChild(img);
-      }
-      head.appendChild(avatar);
+      head.appendChild(avatarNode(p, name, ''));
       const who = el('div', 'nl__who');
       who.appendChild(el('h' + o.headingLevel, 'nl__name' + (slim ? ' nl__name--slim' : ''), name));
       if (p && p.nip05 && !slim) who.appendChild(el('p', 'nl__nip05', p.nip05));
@@ -1520,14 +1638,20 @@
       return text.length > 180 ? `${text.slice(0, 179)}…` : text;
     }
 
-    function teaserNode(ev) {
+    const teaserLine = (ev, boost) => (boost ? `↻ ${nameOf(ev.pubkey)}: ` : '') + teaserText(ev);
+
+    function teaserNode(ev0) {
+      const boost = isRepost(ev0);
+      const ev = boost ? S.extras.refs[repostTarget(ev0)] : ev0;
+      if (!ev) return null;
       const li = el('li', 'nl__item nl__item--' + o.layout);
       const meta = el('div', 'nl__meta' + (o.layout === 'ticker' ? ' nl__meta--ticker' : ''));
-      meta.appendChild(timeNode(ev.created_at));
+      meta.appendChild(timeNode(ev0.created_at));
       if (ev.kind === 30023) meta.appendChild(el('span', 'nl__kind', t('article')));
-      const link = extLink(noteTarget(ev), 'nl__tlink' + (o.layout === 'ticker' ? ' nl__tlink--ticker' : ''), teaserText(ev));
+      const link = extLink(noteTarget(ev), 'nl__tlink' + (o.layout === 'ticker' ? ' nl__tlink--ticker' : ''), teaserLine(ev, boost));
       link.setAttribute('dir', 'auto');
-      teaserSpots.push({ link, ev });
+      if (boost) link.title = t('boostedBy', { name: nameOf(o.pubkey) });
+      teaserSpots.push({ link, ev, boost });
       li.append(meta, link);
       return li;
     }
@@ -1573,15 +1697,39 @@
       return btn;
     }
 
-    function noteNode(ev) {
+    /* a boost is drawn as the original note: its author on top, under a label
+       naming the boosting account */
+    function boostNode(pk) {
+      const box = el('div', 'nl__boostbox');
+      const label = el('div', 'nl__boost');
+      label.append(el('span', 'nl__boosticon', '↻'), el('span', null, t('boostedBy', { name: nameOf(o.pubkey) })));
+      const who = extLink(JUMP + encodeNpub(pk), 'nl__author');
+      const spot = { who, pk, label };
+      const fill = () => {
+        const name = nameOf(pk);
+        who.replaceChildren(avatarNode(profileOf(pk), name, ' nl__avatar--sm'), el('span', 'nl__authorname', name));
+        label.lastChild.textContent = t('boostedBy', { name: nameOf(o.pubkey) });
+      };
+      spot.fill = fill;
+      fill();
+      boostSpots.push(spot);
+      box.append(label, who);
+      return box;
+    }
+
+    function noteNode(ev0) {
+      const rep = isRepost(ev0);
+      const ev = rep ? S.extras.refs[repostTarget(ev0)] : ev0;
+      if (!ev) return null;
       const li = el('li', 'nl__item nl__item--' + o.layout);
       const target = noteTarget(ev);
       const article = ev.kind === 30023;
 
+      if (rep) li.appendChild(boostNode(ev.pubkey));
       const meta = el('div', 'nl__meta');
       const stamp = extLink(target, 'nl__time');
-      stamp.setAttribute('aria-label', `${t('openNote')}, ${absolute(ev.created_at)}`);
-      stamp.appendChild(timeNode(ev.created_at));
+      stamp.setAttribute('aria-label', `${t('openNote')}, ${absolute(ev0.created_at)}`);
+      stamp.appendChild(timeNode(ev0.created_at));
       meta.appendChild(stamp);
       if (article) { meta.appendChild(el('span', 'nl__kind', t('article'))); featureItems.push(li); }
       li.appendChild(meta);
@@ -1660,13 +1808,17 @@
       mentionSpots.length = 0;
       quoteSpots.length = 0;
       teaserSpots.length = 0;
+      boostSpots.length = 0;
       featureItems.length = 0;
       const items = S.items.slice(0, o.shown);
       const teaser = o.layout === 'compact' || o.layout === 'ticker';
-      for (const ev of items) list.appendChild(teaser ? teaserNode(ev) : noteNode(ev));
+      for (const ev of items) {
+        const node = teaser ? teaserNode(ev) : noteNode(ev);
+        if (node) list.appendChild(node);
+      }
       mountList();
       updateSpans();
-      if (o.layout === 'ticker' && items.length) startTicker(items.length);
+      if (o.layout === 'ticker' && list.children.length) startTicker(list.children.length);
     }
 
     /* ----- ticker: one teaser at a time, never autoplaying under reduced motion ----- */
@@ -1769,7 +1921,8 @@
     function patch() {
       for (const spot of mentionSpots) spot.a.textContent = `@${nameOf(spot.pubkey)}`;
       for (const spot of quoteSpots) fillQuote(spot);
-      for (const spot of teaserSpots) spot.link.textContent = teaserText(spot.ev);
+      for (const spot of teaserSpots) spot.link.textContent = teaserLine(spot.ev, spot.boost);
+      for (const spot of boostSpots) spot.fill();
     }
 
     function render() {
@@ -1847,6 +2000,7 @@
       if (first.items.length || !S.items.length) {
         S.profile = first.profile || S.profile;
         S.items = first.items;
+        Object.assign(S.extras.refs, first.refs || {});
       } else if (first.profile) {
         S.profile = first.profile;
       }
@@ -1986,7 +2140,7 @@
     css: CSS,
     strings: STRINGS,
     // exposed for tests and for sites that want to reuse the decoders
-    _test: { buildRelays, bech32Decode, bech32Encode, decodeRef, parseTLV, encodeNevent, encodeNaddr, encodeNpub, verifySchnorr, verifyEvent, analyse, cleanRelay, safeUrl, wellFormed }
+    _test: { buildRelays, bech32Decode, bech32Encode, decodeRef, parseTLV, encodeNevent, encodeNaddr, encodeNpub, verifySchnorr, verifyEvent, analyse, cleanRelay, safeUrl, wellFormed, isRepost, repostTarget, makeResolver, selectEvents }
   };
 
   if (typeof module === 'object' && module && module.exports) module.exports = api;
