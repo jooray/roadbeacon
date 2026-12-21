@@ -30,6 +30,9 @@ import app.roadbeacon.model.ConfirmationStatus
 import app.roadbeacon.model.EventType
 import app.roadbeacon.model.RoadEvent
 import app.roadbeacon.nostr.EventSigner
+import app.roadbeacon.support.SupportAsk
+import app.roadbeacon.support.SupportCheckout
+import androidx.activity.result.contract.ActivityResultContracts
 import kotlinx.coroutines.launch
 
 class MainActivity : AppCompatActivity() {
@@ -38,6 +41,11 @@ class MainActivity : AppCompatActivity() {
     private lateinit var app: RoadbeaconApplication
     private var serviceRunning = false
     private lateinit var eventAdapter: EventAdapter
+
+    // The report dialog answers RESULT_OK once a report was published: a moment for the support ask
+    private val reportLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        if (result.resultCode == RESULT_OK) considerSupportAsk(SupportCheckout.REF_AFTER_REPORT)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -60,7 +68,14 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        SupportAsk.onLaunch(this)
         updateUI()
+        SupportAsk.render(binding.supportAsk, animate = false)
+    }
+
+    /** Right after a report or a vote, on this screen only, never while moving (SupportAsk). */
+    private fun considerSupportAsk(ref: String) {
+        if (SupportAsk.consider(this, ref)) SupportAsk.render(binding.supportAsk, animate = true)
     }
 
     private fun setupViews() {
@@ -83,7 +98,7 @@ class MainActivity : AppCompatActivity() {
 
         // Report card
         binding.cardReport.setOnClickListener {
-            startActivity(Intent(this, ReportDialogActivity::class.java))
+            reportLauncher.launch(Intent(this, ReportDialogActivity::class.java))
         }
     }
 
@@ -99,6 +114,10 @@ class MainActivity : AppCompatActivity() {
         }
         R.id.action_keys -> {
             showFragment(KeyManagementFragment())
+            true
+        }
+        R.id.action_support -> {
+            SupportAsk.openFromMenu(this)
             true
         }
         else -> super.onOptionsItemSelected(item)
@@ -305,6 +324,9 @@ class MainActivity : AppCompatActivity() {
 
         val message = if (status == ConfirmationStatus.STILL_THERE) "Confirmed" else "Denied"
         Toast.makeText(this, "$message: ${event.type.displayName}", Toast.LENGTH_SHORT).show()
+
+        SupportAsk.onAction(this)
+        considerSupportAsk(SupportCheckout.REF_AFTER_VOTE)
     }
 
     private fun openLocationInOsmAnd(event: RoadEvent) {

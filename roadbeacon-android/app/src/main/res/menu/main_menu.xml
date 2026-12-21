@@ -13,4 +13,9 @@
         android:icon="@drawable/ic_key"
         android:title="@string/keys"
         app:showAsAction="never" />
+
+    <item
+        android:id="@+id/action_support"
+        android:title="@string/support_menu"
+        app:showAsAction="never" />
 </menu>

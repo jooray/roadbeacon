@@ -26,4 +26,13 @@
     <string name="type_hazard">Hazard</string>
     <string name="type_road_condition">Road Condition</string>
     <string name="type_custom">Custom</string>
+
+    <!-- Support ask (support widget spec, ask.md section 6). No price, minimum or currency, ever. -->
+    <string name="support_ask_text">Roadbeacon is free and open source. Support it and get an e-book.</string>
+    <string name="support_ask_yes">Support</string>
+    <string name="support_ask_later">Not now</string>
+    <string name="support_ask_never"><u>Don\'t ask again</u></string>
+    <string name="support_menu">Support the project</string>
+    <!-- The checkout's language (lang=): the language this app's UI is shown in. A translation sets its own code. -->
+    <string name="support_checkout_lang">en</string>
 </resources>

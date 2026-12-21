@@ -355,6 +355,10 @@
                     </com.google.android.material.card.MaterialCardView>
                 </LinearLayout>
 
+                <!-- Support ask: only right after a report or a vote, never while moving -->
+                <include
+                    android:id="@+id/support_ask"
+                    layout="@layout/support_ask" />
 
                 <!-- Events Section Header -->
                 <LinearLayout

@@ -4,6 +4,7 @@ import android.app.Application
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.pm.PackageManager
+import app.roadbeacon.location.LocationUpdate
 import app.roadbeacon.mesh.MeshBridge
 import app.roadbeacon.mesh.LocalApiTransport
 import app.roadbeacon.nostr.NostrClient
@@ -37,6 +38,10 @@ class RoadbeaconApplication : Application() {
 
     // Observable relay connection count (updated by service)
     val relayConnectionCount = MutableStateFlow(0)
+
+    // Last location fix seen by the service; the support ask stays away while it says "moving"
+    @Volatile
+    var lastLocation: LocationUpdate? = null
 
     override fun onCreate() {
         super.onCreate()

@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The support ask (support widget spec, ask.md): a quiet card in the app's own look, never the
+     filled primary of the Report button. Hidden by default; SupportAsk.render shows it. -->
+<com.google.android.material.card.MaterialCardView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_marginBottom="20dp"
+    android:accessibilityLiveRegion="polite"
+    android:visibility="gone"
+    app:cardBackgroundColor="@color/surfaceVariant"
+    app:cardCornerRadius="20dp"
+    app:cardElevation="0dp"
+    app:strokeColor="@color/outline"
+    app:strokeWidth="1dp">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="14dp">
+
+        <TextView
+            android:id="@+id/support_ask_text"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/support_ask_text"
+            android:textAppearance="@style/TextAppearance.Roadbeacon.BodyMedium"
+            android:textColor="@color/onSurface" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/support_ask_yes"
+                style="@style/Widget.Roadbeacon.Button.Outlined"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:minHeight="48dp"
+                android:paddingTop="10dp"
+                android:paddingBottom="10dp"
+                android:text="@string/support_ask_yes"
+                android:textColor="@color/onSurface"
+                app:strokeColor="@color/primary" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/support_ask_later"
+                style="@style/Widget.Roadbeacon.Button.Text"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:minHeight="48dp"
+                android:text="@string/support_ask_later"
+                android:textColor="@color/onSurfaceVariant" />
+        </LinearLayout>
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/support_ask_never"
+            style="@style/Widget.Roadbeacon.Button.Text"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:minHeight="32dp"
+            android:paddingStart="0dp"
+            android:paddingEnd="0dp"
+            android:text="@string/support_ask_never"
+            android:textColor="@color/onSurfaceVariant"
+            android:textSize="12sp" />
+    </LinearLayout>
+</com.google.android.material.card.MaterialCardView>

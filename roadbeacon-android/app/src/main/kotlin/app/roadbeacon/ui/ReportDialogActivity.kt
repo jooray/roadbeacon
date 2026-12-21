@@ -22,6 +22,7 @@ import app.roadbeacon.model.EventType
 import app.roadbeacon.model.RoadEvent
 import app.roadbeacon.nostr.EventSigner
 import app.roadbeacon.nostr.NostrClient
+import app.roadbeacon.support.SupportAsk
 import kotlinx.coroutines.*
 
 class ReportDialogActivity : AppCompatActivity() {
@@ -242,6 +243,8 @@ class ReportDialogActivity : AppCompatActivity() {
                     )
                     app.eventCache.addReport(roadEvent)
                     app.mapLayerManager?.addOrUpdateEvent(roadEvent)
+                    SupportAsk.onAction(this@ReportDialogActivity)
+                    setResult(RESULT_OK)
 
                     val client = app.nostrClient
                     if (client != null && client.getConnectedCount() > 0) {

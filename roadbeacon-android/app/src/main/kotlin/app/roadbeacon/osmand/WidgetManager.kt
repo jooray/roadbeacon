@@ -9,6 +9,7 @@ import app.roadbeacon.nostr.EventSigner
 import app.roadbeacon.nostr.NostrClient
 import app.roadbeacon.storage.EventCache
 import app.roadbeacon.storage.KeyStore
+import app.roadbeacon.support.SupportAsk
 import app.roadbeacon.ui.ReportDialogActivity
 import net.osmand.aidl.contextmenu.AContextMenuButton
 import net.osmand.aidl.contextmenu.ContextMenuButtonsParams
@@ -138,6 +139,7 @@ class WidgetManager(
         val event = EventSigner.createConfirmationEvent(pointId, status, privKey)
         nostrClient.publish(event)
         (context.applicationContext as? RoadbeaconApplication)?.meshBridge?.onOwnEvent(event)
+        SupportAsk.onAction(context)
         Log.i(TAG, "Confirmation published: eventId=${event.id.take(8)}")
     }
 
