@@ -28,7 +28,10 @@ object SupportAsk {
     /** A location fix older than this says nothing about whether the user is moving now. */
     private const val FRESH_FIX_MS = 2 * 60 * 1000L
 
-    /** The ref the strip is currently up for: it stays until answered, across screen rotations. */
+    /**
+     * The ref the strip is currently up for. It stays until answered: across rotations and leaving
+     * and returning to the app, until the process ends (then the ask was still counted as shown).
+     */
     @Volatile
     var showingRef: String? = null
         private set
@@ -43,15 +46,18 @@ object SupportAsk {
         prefs(c).edit().putString(KEY, SupportState.encode(f(load(c)))).apply()
     }
 
-    /** The main screen came to the foreground, or the plugin service started: one day of use per calendar day. */
+    /** The main screen came to the foreground: one day of use per calendar day. */
     fun onLaunch(c: Context) = update(c) { SupportEngine.onLaunch(it, today()) }
 
     /** A report or a vote was published (from the app or from OsmAnd's context menu). */
     fun onAction(c: Context) = update(c) { SupportEngine.onAction(it) }
 
-    /** True while the last location fix is fresh and faster than walking pace. */
+    /**
+     * True while the last location fix is fresh and faster than walking pace. No fix at all (the
+     * service is not running) counts as moving: we cannot tell, so we do not ask.
+     */
     fun isMoving(c: Context, nowMs: Long = System.currentTimeMillis()): Boolean {
-        val fix = (c.applicationContext as? RoadbeaconApplication)?.lastLocation ?: return false
+        val fix = (c.applicationContext as? RoadbeaconApplication)?.lastLocation ?: return true
         return isMoving(fix.speed, fix.timestamp, nowMs)
     }
 

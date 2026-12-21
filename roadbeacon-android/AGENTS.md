@@ -62,10 +62,10 @@ The app carries the shared support ask of `support-widget` (spec `spec/ask.md`, 
 - `SupportEngine.kt` is a port of `spec/engine.mjs`; `app/src/test/resources/support/engine-vectors.json`
   is an unchanged copy of the spec's vectors, replayed by `SupportEngineTest`. Refresh the copy
   whenever the spec changes; never edit it here.
-- `SupportAsk.kt` decides locally (5 days of use, 3 actions; an action is a published report or
+- `SupportAsk.kt` decides locally (5 days with the main screen opened, 3 actions; an action is a published report or
   vote) and only opens the checkout URL in the browser with `lang`, `theme` and `ref`. **No network
   request.**
 - The strip (`res/layout/support_ask.xml`) appears only on the main screen right after a report
   (`ref=after-report`) or a vote (`ref=after-vote`), and never while the last location fix says the
-  device is moving. Never put it in OsmAnd's map, a widget, a notification or the report dialog.
+  device is moving (or there is no fix). Never put it in OsmAnd's map, a widget, a notification or the report dialog.
   The main menu keeps "Support the project" (`ref=menu`).

@@ -64,7 +64,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="2dp"
-            android:minHeight="32dp"
+            android:minHeight="48dp"
             android:paddingStart="0dp"
             android:paddingEnd="0dp"
             android:text="@string/support_ask_never"

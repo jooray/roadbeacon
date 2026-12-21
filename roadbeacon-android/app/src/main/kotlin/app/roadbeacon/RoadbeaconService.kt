@@ -24,7 +24,6 @@ import app.roadbeacon.osmand.MapLayerManager
 import app.roadbeacon.osmand.OsmandAidlHelper
 import app.roadbeacon.osmand.WidgetManager
 import app.roadbeacon.storage.EventCache
-import app.roadbeacon.support.SupportAsk
 import app.roadbeacon.ui.MainActivity
 import kotlinx.coroutines.*
 
@@ -86,7 +85,6 @@ class RoadbeaconService : Service() {
             ACTION_APPLY_MESH -> applyMeshSettings()
             else -> {
                 if (!monitoring) {
-                    SupportAsk.onLaunch(this)
                     startMonitoring()
                 }
             }

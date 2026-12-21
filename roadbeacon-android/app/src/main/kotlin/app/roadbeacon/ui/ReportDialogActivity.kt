@@ -243,8 +243,6 @@ class ReportDialogActivity : AppCompatActivity() {
                     )
                     app.eventCache.addReport(roadEvent)
                     app.mapLayerManager?.addOrUpdateEvent(roadEvent)
-                    SupportAsk.onAction(this@ReportDialogActivity)
-                    setResult(RESULT_OK)
 
                     val client = app.nostrClient
                     if (client != null && client.getConnectedCount() > 0) {
@@ -256,6 +254,8 @@ class ReportDialogActivity : AppCompatActivity() {
                                     "Published to $accepted/$total relays",
                                     Toast.LENGTH_SHORT
                                 ).show()
+                                SupportAsk.onAction(this@ReportDialogActivity)
+                                setResult(RESULT_OK)
                                 finish()
                             }
                         }
@@ -278,6 +278,8 @@ class ReportDialogActivity : AppCompatActivity() {
                         tempClient.disconnect()
                         tempScope.cancel()
                         withContext(Dispatchers.Main) {
+                            SupportAsk.onAction(this@ReportDialogActivity)
+                            setResult(RESULT_OK)
                             finish()
                         }
                     }
