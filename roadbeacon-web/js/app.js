@@ -1,7 +1,7 @@
 // Main entry point: wires map, auth, nostr, and UI together
 
 import { initMap, setClickHandler, setConfirmHandler, addEventMarker, updateMarkerCounts, removeExpired, getCenter, getZoom, onMoveEnd } from './map.js';
-import { connect, subscribe, subscribeRoadEvents, subscribeConfirmations, fetchEventById, publish, closeSub, close, getRelays, addRelay, removeRelay, resetRelays, getDefaultRelays, getRelayStatus, setRelayStatusCallback } from './nostr.js';
+import { connect, subscribe, subscribeRoadEvents, subscribeConfirmations, fetchEventById, publish, closeSub, close, getRelays, getConnectionCount, addRelay, removeRelay, resetRelays, getDefaultRelays, getRelayStatus, setRelayStatusCallback } from './nostr.js';
 import { initAuth, signEvent, getAuthMode, getPubkey, logout, hasStoredKey } from './auth.js';
 import { watchForUpdates } from './update.js';
 import { EVENT_TYPES, createReportEvent, createConfirmationEvent, parseReportEvent, computeEffectiveTTL, isExpired, admissibleVotes } from './roadbeacon.js';
@@ -14,9 +14,10 @@ const confirmations = new Map(); // eventId -> [confirmation events]
 let resubscribeTimeout = null;
 const RESUBSCRIBE_DEBOUNCE_MS = 3000;
 
-// Query caching - track recently queried geohashes to avoid redundant REQs
-const queriedGeohashes = new Map(); // geohash -> timestamp
-const QUERY_CACHE_TTL_MS = 2 * 60 * 1000; // 2 minutes
+// The cells the open subscription covers: it is replaced only when the map leaves them
+let subscribedGeohashes = new Set();
+let voteSubs = []; // votes on reports that arrived after the initial load
+let mostOpenRelays = 0; // since the last subscribe; fewer now means a relay hung up
 const QUERY_PRECISION = 4; // Use coarser precision (larger area) to reduce queries
 
 // Loading state
@@ -39,6 +40,7 @@ const btnReportSubmit = document.getElementById('btn-report-submit');
 const btnReportCancel = document.getElementById('btn-report-cancel');
 const relayStatusEl = document.getElementById('relay-status');
 const fabReport = document.getElementById('fab-report');
+const mapHint = document.getElementById('map-hint');
 const relayDialog = document.getElementById('relay-dialog');
 const relayList = document.getElementById('relay-list');
 const relayInput = document.getElementById('relay-input');
@@ -63,6 +65,7 @@ document.addEventListener('DOMContentLoaded', () => {
   setupAuthUI();
   setupReportUI();
   setupRelayUI();
+  setupMapHint();
 
   // Map click -> open report (no auth required, uses ephemeral if not authed)
   setClickHandler((lat, lon) => {
@@ -72,7 +75,7 @@ document.addEventListener('DOMContentLoaded', () => {
   // FAB -> open report at map center
   fabReport.addEventListener('click', () => {
     const center = getCenter();
-    openReportDialog(center.lat, center.lng);
+    openReportDialog(center.lat, center.lon);
   });
 
   // Marker confirm/deny (uses ephemeral signing if no auth)
@@ -106,14 +109,8 @@ document.addEventListener('DOMContentLoaded', () => {
         }
       });
 
-      // Track locally and update UI
-      if (!confirmations.has(eventId)) confirmations.set(eventId, []);
-      confirmations.get(eventId).push(signed);
-
-      // Update marker counts
-      const confs = confirmations.get(eventId);
-      const counts = computeConfirmationCounts(reports.get(eventId), confs);
-      updateMarkerCounts(eventId, counts);
+      // Show the vote only once a relay has it: the same path as a vote that arrives from outside
+      if (accepted > 0) handleRealtimeEvent(signed);
 
       // Show result
       const actionDone = status === 'still_there' ? 'Confirmed' : 'Denied';
@@ -142,6 +139,10 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // Connect to relays and subscribe immediately (no auth needed for reading)
   connectAndSubscribe();
+  setInterval(watchConnections, 5000);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') watchConnections();
+  });
 
   // Map move -> re-subscribe (debounced to avoid relay rate limits)
   onMoveEnd(() => {
@@ -331,38 +332,21 @@ function setupReportUI() {
           }
         });
 
-        // Add to local state and map immediately
-        const parsed = parseReportEvent(signed);
-        if (parsed) {
-          parsed.relayCount = accepted;
-          reports.set(parsed.id, parsed);
-          addEventMarker(parsed);
-        }
+        // On the map at once, unless no relay took it
+        if (accepted > 0) handleRealtimeEvent(signed);
 
         // Show final result
         const success = accepted > 0;
         showPublishStatusBar(`Published to ${accepted}/${total} relays`, success ? 'success' : 'error');
 
-        // Also update header relay status
-        const status = accepted > 0 ? 'connected' : 'error';
-        updateRelayStatus(status, `${accepted}/${total} relays`);
+        // Reset the dialog for next use; after a failure it keeps what was typed for another try
+        if (success && !reportDialog.open) resetReportDialog();
 
-        // Reset dialog for next use
-        resetReportDialog();
-
-        // Hide status bar and reset header after delay
-        setTimeout(() => {
-          hidePublishStatusBar();
-          updateRelayStatus('connected', `${total} connected`);
-        }, 3000);
+        setTimeout(hidePublishStatusBar, 3000);
       } catch (err) {
         console.error('Failed to publish report:', err);
         showPublishStatusBar('Publish failed: ' + err.message, 'error');
-        updateRelayStatus('error', 'Publish failed');
-        setTimeout(() => {
-          hidePublishStatusBar();
-          updateRelayStatus('connected', `${getRelays().length} connected`);
-        }, 4000);
+        setTimeout(hidePublishStatusBar, 4000);
       }
     })();
   });
@@ -375,6 +359,23 @@ function openReportDialog(lat, lon) {
   reportLon = lon;
   reportCoords.textContent = `Location: ${lat.toFixed(5)}, ${lon.toFixed(5)}`;
   reportDialog.showModal();
+  hideMapHint();
+}
+
+const HINT_STORAGE_KEY = 'roadbeacon_hint_done';
+
+function setupMapHint() {
+  try {
+    if (localStorage.getItem(HINT_STORAGE_KEY)) return;
+  } catch { /* storage unavailable: show it */ }
+  mapHint.classList.remove('hidden');
+}
+
+function hideMapHint() {
+  mapHint.classList.add('hidden');
+  try {
+    localStorage.setItem(HINT_STORAGE_KEY, '1');
+  } catch { /* storage unavailable */ }
 }
 
 function resetReportDialog() {
@@ -385,11 +386,9 @@ function resetReportDialog() {
 }
 
 function updateRelayStatus(state, text) {
-  relayStatusEl.className = 'relay-status';
-  if (state === 'connected') relayStatusEl.classList.add('connected');
-  if (state === 'error') relayStatusEl.classList.add('error');
-  if (state === 'publishing') relayStatusEl.classList.add('publishing');
-  
+  // one of '', 'connected', 'error', 'publishing'
+  relayStatusEl.className = `relay-status ${state}`.trim();
+
   const statusText = relayStatusEl.querySelector('.status-text');
   if (statusText) {
     statusText.textContent = text;
@@ -464,9 +463,11 @@ function renderRelayList() {
 }
 
 function reconnectRelays() {
-  close();
+  close(); // ends the subscriptions too
+  currentSub = null;
+  voteSubs = [];
   connected = false;
-  queriedGeohashes.clear(); // Clear cache on reconnect to get fresh data
+  removeExpired(new Set(reports.keys())); // the markers go too, or nothing would ever remove them
   reports.clear();
   confirmations.clear();
   isInitialLoad = true;
@@ -479,57 +480,41 @@ let connected = false;
 
 function connectAndSubscribe() {
   if (connected) return;
-  const connectedRelays = connect();
-  relayStatusEl.classList.add('connected');
-  const statusText = relayStatusEl.querySelector('.status-text');
-  if (statusText) {
-    statusText.textContent = `${connectedRelays.length} connected`;
-  } else {
-    relayStatusEl.textContent = `${connectedRelays.length} connected`;
-  }
+  connect();
+  updateRelayStatus('', 'Connecting…');
   connected = true;
-  resubscribe();
+  resubscribe(true);
 }
 
-function resubscribe() {
+/** Shows how many relays are really connected, and subscribes again when one hung up (sleep, network change). */
+function watchConnections() {
+  const { open, total } = getConnectionCount();
+  const fresh = Date.now() - lastSubscribeAt < 10000;
+  if (open > 0) updateRelayStatus('connected', `${open}/${total} relays`);
+  else updateRelayStatus(fresh ? '' : 'error', fresh ? 'Connecting…' : 'Offline');
+
+  // At most every 30 s, so a relay that keeps hanging up is not flooded
+  if (open < Math.max(mostOpenRelays, 1) && Date.now() - lastSubscribeAt > 30000) resubscribe(true);
+  else mostOpenRelays = Math.max(mostOpenRelays, open);
+}
+
+let lastSubscribeAt = 0;
+
+/** Subscribes to the cells around the map centre; [force] also when they are covered already. */
+function resubscribe(force = false) {
   const center = getCenter();
 
-  // Use fixed coarser precision for larger coverage area
-  const centerHash = geohashEncode(center.lat, center.lon, QUERY_PRECISION);
-  const geohashes = neighbors(centerHash);
+  // Fixed coarse precision for a larger coverage area: the centre cell and its eight neighbours
+  const geohashes = neighbors(geohashEncode(center.lat, center.lon, QUERY_PRECISION));
+  if (!force && geohashes.every(gh => subscribedGeohashes.has(gh))) return;
 
-  // Filter out geohashes we've already queried recently
-  const now = Date.now();
-  const newGeohashes = geohashes.filter(gh => {
-    const lastQueried = queriedGeohashes.get(gh);
-    return !lastQueried || (now - lastQueried) > QUERY_CACHE_TTL_MS;
-  });
-
-  // Nothing new to query - all areas already covered
-  if (newGeohashes.length === 0) {
-    console.log(`[roadbeacon] All geohashes already queried recently, skipping`);
-    return;
-  }
-
-  // Close previous subscription
-  if (currentSub) {
-    closeSub(currentSub);
-    currentSub = null;
-  }
-
-  // Mark these geohashes as queried
-  for (const gh of newGeohashes) {
-    queriedGeohashes.set(gh, now);
-  }
-
-  // Clean up old entries from cache
-  for (const [gh, timestamp] of queriedGeohashes) {
-    if (now - timestamp > QUERY_CACHE_TTL_MS) {
-      queriedGeohashes.delete(gh);
-    }
-  }
-
-  console.log(`[roadbeacon] Subscribing with geohashes:`, newGeohashes, `precision:`, QUERY_PRECISION, `(${geohashes.length - newGeohashes.length} cached)`);
+  // The new subscription covers all cells in view: closing the old one must not end their live updates
+  closeSub(currentSub);
+  voteSubs.forEach(closeSub);
+  voteSubs = [];
+  subscribedGeohashes = new Set(geohashes);
+  lastSubscribeAt = Date.now();
+  mostOpenRelays = 0;
 
   // Cover the longest display lifetime (speed cameras, 30 days); the cache drops what has expired.
   const longest = Math.max(...EVENT_TYPES.map(t => t.defaultTTL));
@@ -537,7 +522,7 @@ function resubscribe() {
 
   // Use new batched subscription that fetches both reports and confirmations
   // and waits for EOSE before processing
-  currentSub = subscribeRoadEvents(newGeohashes, since, {
+  currentSub = subscribeRoadEvents(geohashes, since, {
     onReady: ({ reports: rawReports, confirmations: rawConfirmations }) => {
       processInitialLoad(rawReports, rawConfirmations);
     },
@@ -584,23 +569,27 @@ function processInitialLoad(rawReports, rawConfirmations) {
       continue;
     }
 
-    // Get confirmations for this report
+    // Its votes, with the ones that arrived earlier. An expired report is remembered too, without a
+    // marker: a later vote must not fetch it as an unknown one.
     const confs = confirmationsByEvent.get(parsed.id) || [];
+    for (const known of confirmations.get(parsed.id) || []) {
+      if (!confs.some(c => c.id === known.id)) confs.push(known);
+    }
+    reports.set(parsed.id, parsed);
+    confirmations.set(parsed.id, confs);
 
     // Check effective TTL (considering confirmations)
     if (isExpired(parsed, confs, now)) {
       expired++;
+      removeExpired(new Set([parsed.id])); // may be on the map from an earlier load
       continue;
     }
-
-    // Store in state
-    reports.set(parsed.id, parsed);
-    confirmations.set(parsed.id, confs);
 
     // Add to map
     const expiry = computeEffectiveTTL(parsed, confs);
     const counts = computeConfirmationCounts(parsed, confs);
     addEventMarker(parsed, expiry, counts);
+    updateMarkerCounts(parsed.id, counts); // when the marker was there already
     displayed++;
   }
 
@@ -633,9 +622,10 @@ function handleRealtimeEvent(event) {
 
     // Store and display
     reports.set(parsed.id, parsed);
-    const expiry = computeEffectiveTTL(parsed, confs);
-    const counts = computeConfirmationCounts(parsed, confs);
-    addEventMarker(parsed, expiry, counts);
+    if (!isExpired(parsed, confs, now)) {
+      addEventMarker(parsed, computeEffectiveTTL(parsed, confs), computeConfirmationCounts(parsed, confs));
+    }
+    voteSubs.push(subscribeConfirmations([parsed.id], handleRealtimeEvent));
 
   } else if (event.kind === 1316) {
     // New confirmation
@@ -658,11 +648,10 @@ function handleRealtimeEvent(event) {
       // Check if now expired
       if (isExpired(report, confs, now)) {
         removeExpired(new Set([targetId]));
-        reports.delete(targetId);
-        confirmations.delete(targetId);
       } else {
         // Update counts and expiry
         const counts = computeConfirmationCounts(report, confs);
+        addEventMarker(report, computeEffectiveTTL(report, confs), counts); // when a vote brought it back
         updateMarkerCounts(targetId, counts);
       }
     } else {
@@ -706,10 +695,6 @@ function cleanupExpired() {
 
   if (expired.size > 0) {
     removeExpired(expired);
-    for (const id of expired) {
-      reports.delete(id);
-      confirmations.delete(id);
-    }
   }
 }
 

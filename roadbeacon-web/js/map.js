@@ -19,7 +19,8 @@ let popupOpen = false;
  * @returns {L.Map} The map instance
  */
 export function initMap(containerId, options = {}) {
-  const { lat = 48.15, lon = 17.11, zoom = 13 } = options; // Default: Bratislava
+  // Where the visitor left the map last time (kept in this browser only), else Bratislava
+  const { lat = 48.15, lon = 17.11, zoom = 13 } = { ...loadView(), ...options };
 
   map = L.map(containerId, {
     zoomControl: false
@@ -79,6 +80,8 @@ export function initMap(containerId, options = {}) {
     }
   });
 
+  map.on('moveend', saveView);
+
   // Scale marker size on zoom change
   map.on('zoomend', () => {
     const newSize = getSizeForZoom(map.getZoom());
@@ -88,6 +91,23 @@ export function initMap(containerId, options = {}) {
   });
 
   return map;
+}
+
+const VIEW_STORAGE_KEY = 'roadbeacon_view';
+
+function loadView() {
+  try {
+    const view = JSON.parse(localStorage.getItem(VIEW_STORAGE_KEY));
+    if ([view.lat, view.lon, view.zoom].every(Number.isFinite) && Math.abs(view.lat) <= 90) return view;
+  } catch { /* nothing stored, or storage unavailable */ }
+  return {};
+}
+
+function saveView() {
+  const { lat, lng } = map.getCenter();
+  try {
+    localStorage.setItem(VIEW_STORAGE_KEY, JSON.stringify({ lat, lon: lng, zoom: map.getZoom() }));
+  } catch { /* storage unavailable */ }
 }
 
 function addConfiguredBaseLayer() {
@@ -211,7 +231,7 @@ export function setConfirmHandler(handler) {
  * @param {object} [confirmCounts] - {confirmed: N, denied: M}
  */
 export function addEventMarker(report, effectiveExpiry = null, confirmCounts = null) {
-  if (!report.lat || !report.lon) return;
+  if (!Number.isFinite(report.lat) || !Number.isFinite(report.lon)) return;
   if (markers.has(report.id)) return; // Already displayed
 
   const now = Math.floor(Date.now() / 1000);

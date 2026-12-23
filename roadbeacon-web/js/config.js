@@ -8,7 +8,7 @@ export const OPENFREEMAP_STYLES = ['liberty', 'positron', 'bright'];
 
 export const MAP_DISPLAY_CONFIG = {
   // 'vector' = OpenFreeMap vector tiles (default)
-  // 'raster' = legacy CARTO raster tiles
+  // 'raster' = OpenStreetMap raster tiles
   mode: 'vector',
 
   // If vector initialization fails before the style fully loads,
@@ -25,10 +25,10 @@ export const MAP_DISPLAY_CONFIG = {
   },
 
   raster: {
-    tileUrl: 'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png',
+    tileUrl: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
     options: {
-      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>',
-      subdomains: 'abcd',
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+      maxNativeZoom: 19,
       maxZoom: 20
     }
   }

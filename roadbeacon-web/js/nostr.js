@@ -42,7 +42,7 @@ export function connect(relayUrls) {
   pool = new SimplePool();
   // Load from localStorage if available, otherwise use provided or defaults
   const stored = loadRelays();
-  relays = relayUrls || stored || DEFAULT_RELAYS;
+  relays = [...(relayUrls || stored || DEFAULT_RELAYS)]; // a copy: adding a relay must not change the defaults
   for (const relay of relays) {
     relayStatus.set(relay, 'connecting');
   }
@@ -64,6 +64,26 @@ export function setRelayStatusCallback(cb) {
  */
 export function getRelayStatus() {
   return new Map(relayStatus);
+}
+
+/**
+ * How many of the configured relays have an open connection right now.
+ * @returns {{open: number, total: number}}
+ */
+export function getConnectionCount() {
+  const status = pool ? pool.listConnectionStatus() : new Map();
+  // The pool normalises URLs (host in lower case, trailing slash), the list has them as typed
+  const plain = url => {
+    try {
+      const { host, pathname, search } = new URL(url);
+      return host + pathname.replace(/\/+$/, '') + search;
+    } catch {
+      return url;
+    }
+  };
+  const open = new Set([...status].filter(([, connected]) => connected).map(([url]) => plain(url)));
+  for (const url of relays) relayStatus.set(url, open.has(plain(url)) ? 'connected' : 'error');
+  return { open: relays.filter(url => open.has(plain(url))).length, total: relays.length };
 }
 
 /**
@@ -122,6 +142,7 @@ export function subscribeRoadEvents(geohashes, since, { onReady, onEvent }) {
   let phase1Complete = false;
   let phase2Complete = false;
   let confirmSub = null;
+  let closed = false; // closing a subscription fires its oneose
 
   // Phase 1: Reports by geohash
   const reportFilter = { kinds: [1315], '#g': geohashes, since };
@@ -141,7 +162,7 @@ export function subscribeRoadEvents(geohashes, since, { onReady, onEvent }) {
       }
     },
     oneose: () => {
-      if (phase1Complete) return;
+      if (phase1Complete || closed) return;
       phase1Complete = true;
 
       // Mark all relays as connected after successful EOSE
@@ -179,7 +200,7 @@ export function subscribeRoadEvents(geohashes, since, { onReady, onEvent }) {
           }
         },
         oneose: () => {
-          if (phase2Complete) return;
+          if (phase2Complete || closed) return;
           phase2Complete = true;
 
           console.log(`[nostr] Phase 2 complete: ${bufferedConfirmations.length} confirmations`);
@@ -199,6 +220,7 @@ export function subscribeRoadEvents(geohashes, since, { onReady, onEvent }) {
   // Return a wrapper that closes both subscriptions
   return {
     close: () => {
+      closed = true;
       try { reportSub.close(); } catch (e) { /* ignore */ }
       if (confirmSub) {
         try { confirmSub.close(); } catch (e) { /* ignore */ }
@@ -298,7 +320,7 @@ export async function publish(signedEvent, options = {}) {
       setTimeout(() => reject(new Error('Timeout')), timeoutMs);
     });
     try {
-      await Promise.race([pool.publish([relay], signedEvent), timeoutPromise]);
+      await Promise.race([...pool.publish([relay], signedEvent), timeoutPromise]);
       relayStatus.set(relay, 'connected');
       const result = { status: 'fulfilled', relay };
       if (onRelayResult) onRelayResult(result);

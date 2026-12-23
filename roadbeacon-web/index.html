@@ -24,15 +24,15 @@
   <script src="https://unpkg.com/@maplibre/maplibre-gl-leaflet@0.1.3/leaflet-maplibre-gl.js"></script>
 
   <!-- Leaflet Geocoder -->
-  <link rel="stylesheet" href="https://unpkg.com/leaflet-control-geocoder/dist/Control.Geocoder.css" />
-  <script src="https://unpkg.com/leaflet-control-geocoder/dist/Control.Geocoder.js"></script>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet-control-geocoder@42.0.0/dist/Control.Geocoder.css" />
+  <script src="https://unpkg.com/leaflet-control-geocoder@42.0.0/dist/Control.Geocoder.js"></script>
 
   <!-- Leaflet Locate -->
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet.locatecontrol/dist/L.Control.Locate.min.css" />
-  <script src="https://cdn.jsdelivr.net/npm/leaflet.locatecontrol/dist/L.Control.Locate.min.js"></script>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet.locatecontrol@0.91.0/dist/L.Control.Locate.min.css" />
+  <script src="https://cdn.jsdelivr.net/npm/leaflet.locatecontrol@0.91.0/dist/L.Control.Locate.min.js"></script>
 
   <!-- QR Creator (for NIP-46) -->
-  <script src="https://cdn.jsdelivr.net/npm/qr-creator/dist/qr-creator.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/qr-creator@1.0.0/dist/qr-creator.min.js"></script>
 
   <!-- App styles -->
   <link rel="stylesheet" href="css/style.css" />
@@ -70,6 +70,9 @@
 
   <!-- Map -->
   <div id="map"></div>
+
+  <!-- Until the first report: reporting is a tap on the map, which nothing else says -->
+  <p id="map-hint" class="map-hint hidden">Tap the map to report something on the road</p>
 
   <!-- Floating Action Button for quick report -->
   <button id="fab-report" class="fab-report" title="Report event at center">
