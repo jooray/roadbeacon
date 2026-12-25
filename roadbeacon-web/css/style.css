@@ -759,33 +759,6 @@ dialog::backdrop {
   color: var(--color-success);
 }
 
-.nip46-link {
-  display: block;
-  text-align: center;
-  margin-top: var(--space-md);
-  font-size: 14px;
-  color: var(--color-primary-light);
-  text-decoration: none;
-  font-weight: 600;
-  padding: 12px;
-  background: var(--color-primary-container);
-  border-radius: var(--radius-md);
-  transition: all var(--transition-fast);
-}
-
-.nip46-link:hover {
-  background: rgba(99, 102, 241, 0.25);
-}
-
-#nip46-qr {
-  display: flex;
-  justify-content: center;
-  margin: var(--space-md) 0;
-  padding: var(--space-lg);
-  background: #fff;
-  border-radius: var(--radius-lg);
-}
-
 /* Report dialog */
 .report-coords {
   display: flex;

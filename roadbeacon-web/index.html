@@ -31,9 +31,6 @@
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet.locatecontrol@0.91.0/dist/L.Control.Locate.min.css" />
   <script src="https://cdn.jsdelivr.net/npm/leaflet.locatecontrol@0.91.0/dist/L.Control.Locate.min.js"></script>
 
-  <!-- QR Creator (for NIP-46) -->
-  <script src="https://cdn.jsdelivr.net/npm/qr-creator@1.0.0/dist/qr-creator.min.js"></script>
-
   <!-- App styles -->
   <link rel="stylesheet" href="css/style.css" />
 </head>
@@ -130,23 +127,9 @@
             </div>
           </div>
         </label>
-        <label class="auth-option">
-          <input type="radio" name="auth-mode" value="nip46">
-          <div class="auth-option-content">
-            <div class="auth-option-icon">📱</div>
-            <div class="auth-option-text">
-              <strong>NIP-46 / Amber</strong>
-              <span>Connect with mobile signer</span>
-            </div>
-          </div>
-        </label>
       </div>
       <div id="auth-params" class="auth-params">
         <input type="text" id="nsec-input" placeholder="nsec1..." class="hidden" />
-        <div id="nip46-display" class="hidden">
-          <div id="nip46-qr"></div>
-          <a id="nip46-link" href="#" class="nip46-link">Open in Amber</a>
-        </div>
       </div>
       <div id="auth-status" class="auth-status"></div>
     </div>

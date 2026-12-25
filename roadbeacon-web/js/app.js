@@ -32,7 +32,6 @@ const btnAuthLogout = document.getElementById('btn-auth-logout');
 const btnAuthCancel = document.getElementById('btn-auth-cancel');
 const authStatus = document.getElementById('auth-status');
 const nsecInput = document.getElementById('nsec-input');
-const nip46Display = document.getElementById('nip46-display');
 const reportCoords = document.getElementById('report-coords');
 const typeGrid = document.getElementById('type-grid');
 const reportComment = document.getElementById('report-comment');
@@ -127,8 +126,7 @@ document.addEventListener('DOMContentLoaded', () => {
   // Auto-login: use stored key if exists, otherwise default to ephemeral
   if (hasStoredKey()) {
     initAuth('generate').then((pubkey) => {
-      setAuthStatus(`Key loaded: ${pubkey.slice(0, 12)}...`, 'success');
-      btnAuthLogout.classList.remove('hidden');
+      console.log(`[roadbeacon] Key loaded: ${pubkey.slice(0, 12)}...`);
     });
   } else {
     // Default to ephemeral (anonymous) identity
@@ -163,7 +161,11 @@ document.addEventListener('DOMContentLoaded', () => {
 
 function setupAuthUI() {
   btnAuth.addEventListener('click', () => {
+    // Open on the identity in use, not on the choice left from last time
+    const mode = isSignedIn() ? getAuthMode() : 'ephemeral';
+    document.querySelector(`input[name="auth-mode"][value="${mode}"]`).checked = true;
     updateAuthUI();
+    showCurrentIdentity();
     authDialog.showModal();
   });
 
@@ -171,8 +173,9 @@ function setupAuthUI() {
 
   btnAuthLogout.addEventListener('click', () => {
     logout();
-    setAuthStatus('Logged out. Using ephemeral keys for interactions.', '');
-    btnAuthLogout.classList.add('hidden');
+    document.querySelector('input[name="auth-mode"][value="ephemeral"]').checked = true;
+    updateAuthUI();
+    showCurrentIdentity();
   });
 
   btnAuthConfirm.addEventListener('click', async () => {
@@ -186,23 +189,12 @@ function setupAuthUI() {
           return;
         }
       }
-      if (mode === 'nip46') {
-        params.onUri = (uri) => {
-          showNip46QR(uri);
-        };
-      }
 
       const pubkey = await initAuth(mode, params);
 
-      if (mode === 'nip46') {
-        setAuthStatus('Scan QR code with Amber or click the link', '');
-      } else if (pubkey) {
-        setAuthStatus(`Connected: ${pubkey.slice(0, 12)}...`, 'success');
-        btnAuthLogout.classList.remove('hidden');
+      if (pubkey) {
         authDialog.close();
       } else if (mode === 'ephemeral') {
-        setAuthStatus('Ephemeral mode: each report uses a new identity', 'success');
-        btnAuthLogout.classList.remove('hidden');
         authDialog.close();
       }
     } catch (err) {
@@ -219,39 +211,32 @@ function setupAuthUI() {
 function updateAuthUI() {
   const mode = document.querySelector('input[name="auth-mode"]:checked').value;
   nsecInput.classList.toggle('hidden', mode !== 'import');
-  nip46Display.classList.toggle('hidden', mode !== 'nip46');
+  btnAuthLogout.classList.toggle('hidden', !isSignedIn());
+}
 
-  if (getAuthMode()) {
-    btnAuthLogout.classList.remove('hidden');
+function isSignedIn() {
+  const mode = getAuthMode();
+  return mode !== null && mode !== 'ephemeral';
+}
+
+/** Says in the dialog which key signs the reports now. */
+async function showCurrentIdentity() {
+  if (!isSignedIn()) {
+    setAuthStatus('Not signed in. Each report is signed with a new temporary key.', '');
+    return;
+  }
+  setAuthStatus('', '');
+  try {
+    const pubkey = await getPubkey();
+    if (pubkey && isSignedIn()) setAuthStatus(`Signed in: ${pubkey.slice(0, 12)}...`, 'success');
+  } catch (err) {
+    setAuthStatus(err.message, 'error');
   }
 }
 
 function setAuthStatus(msg, type) {
   authStatus.textContent = msg;
   authStatus.className = 'auth-status' + (type ? ` ${type}` : '');
-}
-
-function showNip46QR(uri) {
-  const qrContainer = document.getElementById('nip46-qr');
-  qrContainer.innerHTML = '';
-
-  // Use qr-creator if available
-  if (window.QrCreator) {
-    const canvas = document.createElement('canvas');
-    QrCreator.render({ text: uri, size: 200 }, canvas);
-    qrContainer.appendChild(canvas);
-  } else {
-    // Fallback: show URI as text
-    const code = document.createElement('code');
-    code.textContent = uri;
-    code.style.fontSize = '10px';
-    code.style.wordBreak = 'break-all';
-    qrContainer.appendChild(code);
-  }
-
-  // Deep link for Amber
-  const link = document.getElementById('nip46-link');
-  link.href = `intent:${uri}#Intent;scheme=nostrconnect;package=com.greenart7c3.nostrsigner;end`;
 }
 
 // --- Report UI ---

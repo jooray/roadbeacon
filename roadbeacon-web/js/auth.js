@@ -1,4 +1,4 @@
-// Key management: generate, import nsec, NIP-07, NIP-46, ephemeral
+// Key management: generate, import nsec, NIP-07, ephemeral
 
 import { generateSecretKey, getPublicKey, finalizeEvent } from 'https://esm.sh/nostr-tools@2/pure';
 import { nsecEncode, decode as nip19Decode } from 'https://esm.sh/nostr-tools@2/nip19';
@@ -7,21 +7,29 @@ import { bytesToHex, hexToBytes } from 'https://esm.sh/@noble/hashes@1/utils';
 /** Storage identifiers predate the rename; changing them would orphan a visitor's key. */
 const STORAGE_KEY = 'roadstr_privkey';
 
-let currentMode = null; // 'generate' | 'import' | 'ephemeral' | 'nip07' | 'nip46'
+let currentMode = null; // 'generate' | 'import' | 'ephemeral' | 'nip07'
 let secretKeyHex = null;
-let nip46Signer = null;
 
 /**
  * Initialize auth with the chosen mode.
- * @param {'generate'|'import'|'ephemeral'|'nip07'|'nip46'} mode
+ * @param {'generate'|'import'|'ephemeral'|'nip07'} mode
  * @param {object} [params] - Mode-specific params (e.g. { nsec } for import)
  * @returns {Promise<string>} Public key hex
  */
 export async function initAuth(mode, params = {}) {
+  const previous = { currentMode, secretKeyHex };
   currentMode = mode;
   secretKeyHex = null;
-  nip46Signer = null;
+  try {
+    return await startMode(mode, params);
+  } catch (err) {
+    // A sign-in that failed changes nothing: the identity from before stays
+    ({ currentMode, secretKeyHex } = previous);
+    throw err;
+  }
+}
 
+async function startMode(mode, params) {
   switch (mode) {
     case 'generate': {
       // Check localStorage first
@@ -57,25 +65,6 @@ export async function initAuth(mode, params = {}) {
       return pubkey;
     }
 
-    case 'nip46': {
-      // NIP-46 remote signing (e.g., Amber)
-      const { connectUri, onUri } = params;
-      if (connectUri) {
-        // Already have a connect URI, handle externally
-        return null;
-      }
-      // Generate local keypair for NIP-46 session
-      const sk = generateSecretKey();
-      const localPubkey = getPublicKey(sk);
-      const relay = 'wss://relay.damus.io';
-      const uri = `nostrconnect://${localPubkey}?relay=${encodeURIComponent(relay)}&metadata=${encodeURIComponent(JSON.stringify({ name: 'Roadbeacon' }))}`;
-      if (onUri) onUri(uri);
-      // Store session key for signing requests
-      secretKeyHex = bytesToHex(sk);
-      nip46Signer = { localPubkey, relay, connected: false };
-      return localPubkey;
-    }
-
     default:
       throw new Error(`Unknown auth mode: ${mode}`);
   }
@@ -101,8 +90,6 @@ export async function getPubkey() {
       return null; // No persistent pubkey
     case 'nip07':
       return window.nostr ? window.nostr.getPublicKey() : null;
-    case 'nip46':
-      return nip46Signer ? nip46Signer.localPubkey : null;
     default:
       return null;
   }
@@ -134,16 +121,6 @@ export async function signEvent(unsignedEvent) {
       return window.nostr.signEvent(eventWithPubkey);
     }
 
-    case 'nip46': {
-      // For NIP-46, the remote signer handles it
-      // This is a simplified implementation - full NIP-46 would require
-      // back-and-forth relay messages with the remote signer
-      if (!secretKeyHex) throw new Error('NIP-46 session not initialized');
-      // Fallback to local signing with session key for demo
-      const sk = hexToBytes(secretKeyHex);
-      return finalizeEvent(unsignedEvent, sk);
-    }
-
     default: {
       // No auth mode set: use ephemeral key (anonymous)
       const sk = generateSecretKey();
@@ -158,7 +135,6 @@ export async function signEvent(unsignedEvent) {
 export function logout() {
   localStorage.removeItem(STORAGE_KEY);
   secretKeyHex = null;
-  nip46Signer = null;
   currentMode = null;
 }
 
